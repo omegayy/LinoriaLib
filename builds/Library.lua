@@ -230,7 +230,7 @@ local Library = {
     --// Scripts/users can check getgenv().LinoriaLib.Version (or the executor
     --// console) to verify they actually loaded this build, since some
     --// executors cache game:HttpGet results for a whole session. \\--
-    Version = "omgayy-2026-11-17d";
+    Version = "omgayy-2026-11-29a";
     Registry = {};
     RegistryMap = {};
     HudRegistry = {};
@@ -1297,14 +1297,17 @@ function Library:AddToolTip(InfoStr, DisabledInfoStr, HoverInstance)
 end
 
 function Library:MouseIsOverFrame(Frame, Input)
-    if typeof(Frame) ~= "Instance" or not Frame.Parent then
+    if typeof(Frame) ~= "Instance" or not Frame.Parent or Frame.Visible == false then
         return false
     end
-    local Pos = Mouse
-    if typeof(Input) == "Instance" and Input.Position then
+
+    local Pos
+    if typeof(Input) == "Instance" and Input.UserInputType == Enum.UserInputType.Touch and typeof(Input.Position) == "Vector3" then
         Pos = Vector2.new(Input.Position.X, Input.Position.Y)
-    elseif Library.IsMobile and Input then
-        Pos = Input.Position
+    else
+        -- Same space as AbsolutePosition. Mouse.X/Y leaves out the topbar,
+        -- which made popup hit tests miss and clicks land on the row behind.
+        Pos = InputService:GetMouseLocation()
     end
 
     local AbsPos, AbsSize = Frame.AbsolutePosition, Frame.AbsoluteSize
@@ -1620,6 +1623,10 @@ function Library:OnHighlight(HighlightInstance, Instance, Properties, Properties
                 Reg.Properties[Property] = ColorIdx
             end
         end
+
+        if Reg then
+            Library:IndexRegistryColors(Reg)
+        end
     end
 
     local function doHighlight()
@@ -1641,6 +1648,10 @@ function Library:OnHighlight(HighlightInstance, Instance, Properties, Properties
             if Reg and Reg.Properties[Property] then
                 Reg.Properties[Property] = ColorIdx
             end
+        end
+
+        if Reg then
+            Library:IndexRegistryColors(Reg)
         end
     end
 
@@ -1743,6 +1754,7 @@ function Library:AddToRegistry(Instance, Properties, IsHud)
 
     table.insert(Library.Registry, Data)
     Library.RegistryMap[Instance] = Data
+    Library:IndexRegistryColors(Data)
 
     if IsHud then
         table.insert(Library.HudRegistry, Data)
@@ -1766,6 +1778,82 @@ function Library:RemoveFromRegistry(Instance)
         end
 
         Library.RegistryMap[Instance] = nil
+        Library:UnindexRegistryColors(Data)
+    end
+end
+
+function Library:UnindexRegistryColors(Data)
+    local Links = Data and Data._ColorLinks
+    local ByColor = Library.RegistryByColor
+    if type(Links) ~= "table" or type(ByColor) ~= "table" then
+        return
+    end
+
+    for _, Pair in next, Links do
+        local Bucket = ByColor[Pair[1]]
+        local Link = Pair[2]
+        if type(Bucket) == "table" then
+            for Index = #Bucket, 1, -1 do
+                if Bucket[Index] == Link then
+                    table.remove(Bucket, Index)
+                    break
+                end
+            end
+        end
+    end
+
+    table.clear(Links)
+end
+
+function Library:IndexRegistryColors(Data)
+    if type(Data) ~= "table" or type(Data.Properties) ~= "table" then
+        return
+    end
+
+    Library:UnindexRegistryColors(Data)
+    Library.RegistryByColor = Library.RegistryByColor or {}
+    Data._ColorLinks = Data._ColorLinks or {}
+
+    for Property, ColorIdx in next, Data.Properties do
+        if type(ColorIdx) == "string" and typeof(Data.Instance) == "Instance" then
+            local Bucket = Library.RegistryByColor[ColorIdx]
+            if not Bucket then
+                Bucket = {}
+                Library.RegistryByColor[ColorIdx] = Bucket
+            end
+
+            local Link = { Data.Instance, Property }
+            Bucket[#Bucket + 1] = Link
+            Data._ColorLinks[#Data._ColorLinks + 1] = { ColorIdx, Link }
+        end
+    end
+end
+
+function Library:PaintRegistryColor(Name)
+    local Bucket = Library.RegistryByColor and Library.RegistryByColor[Name]
+    local Color = Library[Name]
+    if type(Bucket) ~= "table" or typeof(Color) ~= "Color3" then
+        return
+    end
+
+    for Index = 1, #Bucket do
+        local Link = Bucket[Index]
+        local Inst = Link[1]
+        if typeof(Inst) == "Instance" and Inst.Parent then
+            Inst[Link[2]] = Color
+        end
+    end
+
+    if Name ~= "AccentColor" and Name ~= "IconColor" then
+        return
+    end
+
+    if type(Library.FavoriteRecords) == "table" then
+        for _, Rec in next, Library.FavoriteRecords do
+            if type(Rec) == "table" and type(Rec._PaintFavorite) == "function" then
+                Rec._PaintFavorite()
+            end
+        end
     end
 end
 
@@ -2415,6 +2503,7 @@ do
         end
 
         local ModeSelectOuter = Library:Create("Frame", {
+            Active = true;
             BorderColor3 = Color3.new(0, 0, 0);
             BackgroundTransparency = 1;
             Size = UDim2.new(0, 80, 0, 0);
@@ -2431,6 +2520,7 @@ do
         ToggleLabel:GetPropertyChangedSignal("AbsolutePosition"):Connect(UpdateMenuOuterPos)
 
         local ModeSelectInner = Library:Create("Frame", {
+            Active = true;
             BackgroundColor3 = Library.BackgroundColor;
             BorderColor3 = Library.OutlineColor;
             BorderMode = Enum.BorderMode.Inset;
@@ -3463,6 +3553,7 @@ do
 
         local PickerFrameOuter = Library:Create("Frame", {
             Name = "Color";
+            Active = true;
             BackgroundColor3 = Library.BackgroundColor;
             BorderColor3 = Color3.new(0, 0, 0);
             Position = UDim2.fromOffset(DisplayFrame.AbsolutePosition.X, DisplayFrame.AbsolutePosition.Y + 18),
@@ -4006,6 +4097,7 @@ do
         do
             ContextMenu.Options = {}
             ContextMenu.Container = Library:Create("Frame", {
+                Active = true;
                 BorderColor3 = Color3.new(),
                 ZIndex = 14,
 
@@ -4014,6 +4106,7 @@ do
             })
 
             ContextMenu.Inner = Library:Create("Frame", {
+                Active = true;
                 BackgroundColor3 = Library.BackgroundColor;
                 BorderColor3 = Library.OutlineColor;
                 BorderMode = Enum.BorderMode.Inset;
@@ -4073,6 +4166,7 @@ do
                 end
 
                 self.Container.Visible = true
+                Library.OpenedFrames[self.Container] = true
 
                 if type(Library.BringToFront) == "function" then
                     pcall(function()
@@ -4087,6 +4181,7 @@ do
                 end
                 
                 self.Container.Visible = false
+                Library.OpenedFrames[self.Container] = nil
             end
 
             function ContextMenu:AddOption(Str, Callback)
@@ -4616,6 +4711,7 @@ do
         local MAX_DROPDOWN_ITEMS = if typeof(Info.MaxVisibleDropdownItems) == "number" then math.clamp(Info.MaxVisibleDropdownItems, 4, 16) else 8
 
         local ListOuter = Library:Create("Frame", {
+            Active = true;
             BackgroundColor3 = Color3.new(0, 0, 0);
             BorderColor3 = Color3.new(0, 0, 0);
             ZIndex = 20;
@@ -6677,6 +6773,300 @@ do
         return Slider
     end
 
+    function BaseGroupboxFuncs:AddRangeSlider(Idx, Info)
+        assert(Info.Text, string.format("AddRangeSlider (IDX: %s): Missing slider text.", tostring(Idx)))
+        assert(Info.Min ~= nil, string.format("AddRangeSlider (IDX: %s): Missing minimum value.", tostring(Idx)))
+        assert(Info.Max ~= nil, string.format("AddRangeSlider (IDX: %s): Missing maximum value.", tostring(Idx)))
+
+        local Rounding = Info.Rounding
+        if Rounding == nil then
+            Rounding = 0
+        end
+
+        local function Round(Value)
+            if Rounding == 0 then
+                return math.floor(Value + 0.5)
+            end
+            return tonumber(string.format("%." .. Rounding .. "f", Value))
+        end
+
+        local Low = Round(Info.DefaultMin ~= nil and Info.DefaultMin or Info.Min)
+        local High = Round(Info.DefaultMax ~= nil and Info.DefaultMax or Info.Max)
+
+        local Slider = {
+            Min = Info.Min;
+            Max = Info.Max;
+            MinValue = Low;
+            MaxValue = High;
+            Rounding = Rounding;
+            MaxSize = 232;
+            Type = "RangeSlider";
+            Visible = if typeof(Info.Visible) == "boolean" then Info.Visible else true;
+            Disabled = if typeof(Info.Disabled) == "boolean" then Info.Disabled else false;
+            OriginalText = Info.Text;
+            Text = Info.Text;
+            Suffix = typeof(Info.Suffix) == "string" and Info.Suffix or "";
+            Callback = Info.Callback or function() end;
+        }
+
+        local Groupbox = self
+        local Container = Groupbox.Container
+        local Blanks = {}
+
+        local SliderText = Library:CreateLabel({
+            Size = UDim2.new(1, 0, 0, 10);
+            TextSize = 14;
+            Text = Info.Text;
+            TextXAlignment = Enum.TextXAlignment.Left;
+            TextYAlignment = Enum.TextYAlignment.Bottom;
+            Visible = Slider.Visible;
+            ZIndex = 5;
+            Parent = Container;
+            RichText = true;
+        })
+        table.insert(Blanks, Groupbox:AddBlank(3, Slider.Visible))
+
+        local SliderOuter = Library:Create("Frame", {
+            BackgroundColor3 = Color3.new(0, 0, 0);
+            BorderColor3 = Color3.new(0, 0, 0);
+            Size = UDim2.new(1, -4, 0, 13);
+            Visible = Slider.Visible;
+            ZIndex = 5;
+            Parent = Container;
+        })
+
+        SliderOuter:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+            local Width = SliderOuter.AbsoluteSize.X - 2
+            if Width > 1 then
+                Slider.MaxSize = Width
+            end
+        end)
+
+        Library:AddToRegistry(SliderOuter, { BorderColor3 = "Black" })
+
+        local SliderInner = Library:Create("Frame", {
+            BackgroundColor3 = Library.MainColor;
+            BorderColor3 = Library.OutlineColor;
+            BorderMode = Enum.BorderMode.Inset;
+            Size = UDim2.new(1, 0, 1, 0);
+            ZIndex = 6;
+            Parent = SliderOuter;
+        })
+
+        Library:AddToRegistry(SliderInner, {
+            BackgroundColor3 = "MainColor";
+            BorderColor3 = "OutlineColor";
+        })
+
+        local Fill = Library:Create("Frame", {
+            BackgroundColor3 = Library.AccentColor;
+            BorderSizePixel = 0;
+            Size = UDim2.new(1, 0, 1, 0);
+            ZIndex = 7;
+            Parent = SliderInner;
+        })
+
+        Library:AddToRegistry(Fill, { BackgroundColor3 = "AccentColor" })
+
+        local function MakeKnob()
+            local Knob = Library:Create("Frame", {
+                BackgroundColor3 = Color3.new(1, 1, 1);
+                BorderSizePixel = 0;
+                AnchorPoint = Vector2.new(0.5, 0.5);
+                Position = UDim2.new(0, 0, 0.5, 0);
+                Size = UDim2.new(0, 5, 1, 6);
+                ZIndex = 9;
+                Parent = SliderInner;
+            })
+            return Knob
+        end
+
+        local LowKnob = MakeKnob()
+        local HighKnob = MakeKnob()
+
+        local DisplayLabel = Library:CreateLabel({
+            Size = UDim2.new(1, 0, 1, 0);
+            TextSize = 14;
+            Text = "";
+            ZIndex = 8;
+            Parent = SliderInner;
+            RichText = true;
+        })
+
+        Library:OnHighlight(SliderOuter, SliderOuter,
+            { BorderColor3 = "AccentColor" },
+            { BorderColor3 = "Black" },
+            function()
+                return not Slider.Disabled
+            end
+        )
+
+        if typeof(Info.Tooltip) == "string" then
+            Library:AddToolTip(Info.Tooltip, Info.DisabledTooltip, SliderOuter)
+        end
+
+        local function Alpha(Value)
+            return Library:MapValue(Value, Slider.Min, Slider.Max, 0, 1)
+        end
+
+        local function FromAlpha(X)
+            return Round(Library:MapValue(X, 0, 1, Slider.Min, Slider.Max))
+        end
+
+        local function Gap()
+            if Rounding == 0 then
+                return 1
+            end
+            return 10 ^ -Rounding
+        end
+
+        local function Publish()
+            if Slider.Disabled then
+                Slider:Display()
+                return
+            end
+            Library:SafeCallback(Slider.Callback, Slider.MinValue, Slider.MaxValue)
+            Library:SafeCallback(Slider.Changed, Slider.MinValue, Slider.MaxValue)
+        end
+
+        function Slider:Display()
+            local LowAlpha = math.clamp(Alpha(Slider.MinValue), 0, 1)
+            local HighAlpha = math.clamp(Alpha(Slider.MaxValue), 0, 1)
+            if HighAlpha < LowAlpha then
+                HighAlpha = LowAlpha
+            end
+
+            Fill.Position = UDim2.new(LowAlpha, 0, 0, 0)
+            Fill.Size = UDim2.new(math.max(HighAlpha - LowAlpha, 0), 0, 1, 0)
+            LowKnob.Position = UDim2.new(LowAlpha, 0, 0.5, 0)
+            HighKnob.Position = UDim2.new(HighAlpha, 0, 0.5, 0)
+            DisplayLabel.Text = string.format("%s – %s%s", tostring(Slider.MinValue), tostring(Slider.MaxValue), Slider.Suffix)
+        end
+
+        function Slider:OnChanged(Func)
+            Slider.Changed = Func
+        end
+
+        function Slider:SetMinValue(Value)
+            Value = Round(tonumber(Value) or Slider.Min)
+            Value = math.clamp(Value, Slider.Min, Slider.MaxValue - Gap())
+            if Value == Slider.MinValue then
+                Slider:Display()
+                return
+            end
+            Slider.MinValue = Value
+            Slider:Display()
+            Publish()
+        end
+
+        function Slider:SetMaxValue(Value)
+            Value = Round(tonumber(Value) or Slider.Max)
+            Value = math.clamp(Value, Slider.MinValue + Gap(), Slider.Max)
+            if Value == Slider.MaxValue then
+                Slider:Display()
+                return
+            end
+            Slider.MaxValue = Value
+            Slider:Display()
+            Publish()
+        end
+
+        function Slider:SetMax(Value)
+            Value = tonumber(Value)
+            if not Value or Value <= Slider.Min then
+                return
+            end
+            local Step = Gap()
+            local WasFull = math.abs(Slider.MaxValue - Slider.Max) <= Step
+            Slider.Max = Value
+            if WasFull then
+                Slider.MaxValue = Value
+            end
+            Slider.MaxValue = math.clamp(Slider.MaxValue, Slider.Min + Step, Slider.Max)
+            Slider.MinValue = math.clamp(Slider.MinValue, Slider.Min, Slider.MaxValue - Step)
+            Slider:Display()
+        end
+
+        function Slider:SetValue(LowValue, HighValue)
+            if type(LowValue) == "string" and HighValue == nil then
+                local A, B = tostring(LowValue):match("([^,]+),([^,]+)")
+                LowValue, HighValue = tonumber(A), tonumber(B)
+            end
+            LowValue = Round(tonumber(LowValue) or Slider.Min)
+            HighValue = Round(tonumber(HighValue) or Slider.Max)
+            local Step = Gap()
+            LowValue = math.clamp(LowValue, Slider.Min, Slider.Max - Step)
+            HighValue = math.clamp(HighValue, LowValue + Step, Slider.Max)
+            Slider.MinValue = LowValue
+            Slider.MaxValue = HighValue
+            Slider:Display()
+            Publish()
+        end
+
+        SliderInner.InputBegan:Connect(function(Input)
+            if Slider.Disabled then
+                return
+            end
+            if Input.UserInputType ~= Enum.UserInputType.MouseButton1 and Input.UserInputType ~= Enum.UserInputType.Touch then
+                return
+            end
+            if Library:MouseIsOverOpenedFrame() then
+                return
+            end
+
+            local function Read()
+                local Width = math.max(SliderInner.AbsoluteSize.X, 1)
+                local X = math.clamp((Mouse.X - SliderInner.AbsolutePosition.X) / Width, 0, 1)
+                return FromAlpha(X)
+            end
+
+            local Start = Read()
+            local Side = "high"
+            if math.abs(Start - Slider.MinValue) <= math.abs(Start - Slider.MaxValue) then
+                Side = "low"
+            end
+
+            local function Apply()
+                local Next = Read()
+                if Side == "low" then
+                    Slider:SetMinValue(Next)
+                else
+                    Slider:SetMaxValue(Next)
+                end
+            end
+
+            Apply()
+            while InputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) do
+                Apply()
+                RunService.RenderStepped:Wait()
+            end
+
+            Library:AttemptSave()
+        end)
+
+        Slider:Display()
+        table.insert(Blanks, Groupbox:AddBlank(Info.BlankSize or 6, Slider.Visible))
+        Groupbox:Resize()
+
+        table.insert(Groupbox.Elements, Slider)
+        Options[Idx] = Slider
+        Slider.TextLabel = SliderText
+
+        do
+            local SearchTabName, SearchGroupboxName = Library:GetGroupboxSearchPath(Groupbox)
+            Library:AddSearchEntry({
+                Text = Info.Text;
+                Type = "Range Slider";
+                TabName = SearchTabName;
+                GroupboxName = SearchGroupboxName;
+                Holder = SliderOuter;
+                Element = Slider;
+            })
+        end
+
+        return Slider
+    end
+
     function BaseGroupboxFuncs:AddDropdown(Idx, Info)
         Info.ReturnInstanceInstead = if typeof(Info.ReturnInstanceInstead) == "boolean" then Info.ReturnInstanceInstead else false
 
@@ -6863,6 +7253,7 @@ do
         local MAX_DROPDOWN_ITEMS = if typeof(Info.MaxVisibleDropdownItems) == "number" then math.clamp(Info.MaxVisibleDropdownItems, 4, 16) else 8
 
         local ListOuter = Library:Create("Frame", {
+            Active = true;
             BackgroundColor3 = Color3.new(0, 0, 0);
             BorderColor3 = Color3.new(0, 0, 0);
             ZIndex = 20;
@@ -8718,6 +9109,7 @@ do
         local Saved = Library.PopoutLayout[Popout.Name]
 
         local Outer = Library:Create("Frame", {
+            Active = true;
             AnchorPoint = Vector2.new(0.5, 0.5);
             Position = Info.Position or UDim2.fromScale(0.5, 0.5);
             Size = Info.Size or UDim2.fromOffset(320, 260);

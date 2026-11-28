@@ -284,6 +284,29 @@ local ThemeManager = {} do
 		self:ThemeUpdate()
 	end
 
+	function ThemeManager:PaintThemeColor(field)
+		local Library = self.Library
+		local Option = Library.Options and Library.Options[field]
+		if not Option or typeof(Option.Value) ~= "Color3" then
+			return
+		end
+
+		Library[field] = Option.Value
+		if field == "AccentColor" and type(Library.GetDarkerColor) == "function" then
+			Library.AccentColorDark = Library:GetDarkerColor(Option.Value)
+		end
+
+		if type(Library.PaintRegistryColor) ~= "function" then
+			self:ThemeUpdate()
+			return
+		end
+
+		Library:PaintRegistryColor(field)
+		if field == "AccentColor" then
+			Library:PaintRegistryColor("AccentColorDark")
+		end
+	end
+
 	function ThemeManager:ThemeUpdate()
 		-- This allows us to force apply themes without loading the themes tab :)
 		if self.Library.InnerVideoBackground ~= nil then
@@ -566,12 +589,17 @@ local ThemeManager = {} do
 		self:LoadDefault()
 
 		local function UpdateTheme() self:ThemeUpdate() end
-		self.Library.Options.BackgroundColor:OnChanged(UpdateTheme)
-		self.Library.Options.MainColor:OnChanged(UpdateTheme)
-		self.Library.Options.AccentColor:OnChanged(UpdateTheme)
-		self.Library.Options.OutlineColor:OnChanged(UpdateTheme)
-		self.Library.Options.FontColor:OnChanged(UpdateTheme)
-		self.Library.Options.IconColor:OnChanged(UpdateTheme)
+		local function Paint(field)
+			return function()
+				self:PaintThemeColor(field)
+			end
+		end
+		self.Library.Options.BackgroundColor:OnChanged(Paint("BackgroundColor"))
+		self.Library.Options.MainColor:OnChanged(Paint("MainColor"))
+		self.Library.Options.AccentColor:OnChanged(Paint("AccentColor"))
+		self.Library.Options.OutlineColor:OnChanged(Paint("OutlineColor"))
+		self.Library.Options.FontColor:OnChanged(Paint("FontColor"))
+		self.Library.Options.IconColor:OnChanged(Paint("IconColor"))
 		self.Library.Options.VideoLink:OnChanged(UpdateTheme)
 		self.Library.Options.BackgroundImage:OnChanged(UpdateTheme)
 		self.Library.Options.BackgroundImageTransparency:OnChanged(UpdateTheme)
