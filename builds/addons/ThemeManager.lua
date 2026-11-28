@@ -48,7 +48,7 @@ if typeof(clonefunction) == "function" then
 end
 
 local ThemeManager = {} do
-	local ThemeFields = { "FontColor", "MainColor", "AccentColor", "BackgroundColor", "OutlineColor", "VideoLink", "BackgroundImageTransparency", "BackgroundImage", "WindowBackgroundTransparency" }
+	local ThemeFields = { "FontColor", "IconColor", "MainColor", "AccentColor", "BackgroundColor", "OutlineColor", "VideoLink", "BackgroundImageTransparency", "BackgroundImage", "WindowBackgroundTransparency" }
 	ThemeManager.Folder = "LinoriaLibSettings"
 	-- if not isfolder(ThemeManager.Folder) then makefolder(ThemeManager.Folder) end
 
@@ -255,7 +255,7 @@ local ThemeManager = {} do
 				elseif type(self.Library.SetWindowBackgroundTransparency) == "function" then
 					self.Library:SetWindowBackgroundTransparency(Percent / 100)
 				end
-			elseif idx == "FontColor" or idx == "MainColor" or idx == "AccentColor" or idx == "BackgroundColor" or idx == "OutlineColor" then
+			elseif idx == "FontColor" or idx == "IconColor" or idx == "MainColor" or idx == "AccentColor" or idx == "BackgroundColor" or idx == "OutlineColor" then
 				self.Library[idx] = Color3.fromHex(col)
 
 				if self.Library.Options[idx] then
@@ -275,6 +275,10 @@ local ThemeManager = {} do
 			if Applied[field] == nil and self.Library.Options[field] then
 				self.Library.Options[field]:SetValue(default)
 			end
+		end
+
+		if Applied.IconColor == nil and self.Library.FontColor and self.Library.Options.IconColor then
+			self.Library.Options.IconColor:SetValueRGB(self.Library.FontColor, 0)
 		end
 
 		self:ThemeUpdate()
@@ -315,10 +319,17 @@ local ThemeManager = {} do
 			end
 		end
 
+		local function pickerTransparency(name)
+			local opt = self.Library.Options and self.Library.Options[name]
+			local amount = opt and tonumber(opt.Transparency) or 0
+			return math.clamp(amount, 0, 1)
+		end
+
 		self.Library.BackgroundColorTransparency = 0
 		self.Library.MainColorTransparency = 0
 		self.Library.AccentColorTransparency = 0
-		self.Library.FontColorTransparency = 0
+		self.Library.FontColorTransparency = pickerTransparency("FontColor")
+		self.Library.IconColorTransparency = pickerTransparency("IconColor")
 
 		self.Library.AccentColorDark = self.Library:GetDarkerColor(self.Library.AccentColor);
 		self.Library:UpdateColorsUsingRegistry()
@@ -436,6 +447,7 @@ local ThemeManager = {} do
 		groupbox:AddLabel('Accent color'):AddColorPicker('AccentColor', { Default = self.Library.AccentColor });
 		groupbox:AddLabel('Outline color'):AddColorPicker('OutlineColor', { Default = self.Library.OutlineColor });
 		groupbox:AddLabel('Font color')	:AddColorPicker('FontColor', { Default = self.Library.FontColor });
+		groupbox:AddLabel('Icon color'):AddColorPicker('IconColor', { Default = self.Library.IconColor or self.Library.FontColor });
 		groupbox:AddInput('VideoLink', { Text = '.webm Video Background (Link)', Default = self.Library.VideoLink, Finished = true });
 		groupbox:AddInput('BackgroundImage', {
 			Text = 'Background image (url, file, or asset id)';
@@ -559,6 +571,7 @@ local ThemeManager = {} do
 		self.Library.Options.AccentColor:OnChanged(UpdateTheme)
 		self.Library.Options.OutlineColor:OnChanged(UpdateTheme)
 		self.Library.Options.FontColor:OnChanged(UpdateTheme)
+		self.Library.Options.IconColor:OnChanged(UpdateTheme)
 		self.Library.Options.VideoLink:OnChanged(UpdateTheme)
 		self.Library.Options.BackgroundImage:OnChanged(UpdateTheme)
 		self.Library.Options.BackgroundImageTransparency:OnChanged(UpdateTheme)

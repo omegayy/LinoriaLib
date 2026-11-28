@@ -237,6 +237,7 @@ local Library = {
 
     -- colors and font --
     FontColor = Color3.fromRGB(255, 255, 255);
+    IconColor = Color3.fromRGB(255, 255, 255);
     MainColor = Color3.fromRGB(28, 28, 28);
     BackgroundColor = Color3.fromRGB(20, 20, 20);
 
@@ -280,6 +281,7 @@ local Library = {
     MainColorTransparency = 0;
     AccentColorTransparency = 0;
     FontColorTransparency = 0;
+    IconColorTransparency = 0;
     WatermarkTransparency = 0;
     
     Toggled = false;
@@ -1693,6 +1695,27 @@ function Library:IsInPopout(Instance)
     return false
 end
 
+function Library:TransparencyIsOwned(Instance)
+    if typeof(Instance) ~= "Instance" then
+        return false
+    end
+
+    if Library:IsInPopout(Instance) then
+        return true
+    end
+
+    local Current = Instance
+    while Current and not Current:IsA("ScreenGui") do
+        if Current:IsA("GuiObject") and Current:GetAttribute("LinoriaTransparencyOwner") then
+            return true
+        end
+
+        Current = Current.Parent
+    end
+
+    return false
+end
+
 function Library:AddToRegistry(Instance, Properties, IsHud)
     -- The theme background color is the main window backdrop. Popouts keep
     -- the main UI color so that picker does not recolor them.
@@ -1773,6 +1796,9 @@ function Library:UpdateColorsUsingRegistry()
         elseif Property == "TextColor3" and ColorIdx == "FontColor" then
             TransKey = "FontColorTransparency"
             TransProp = "TextTransparency"
+        elseif Property == "ImageColor3" and ColorIdx == "IconColor" then
+            TransKey = "IconColorTransparency"
+            TransProp = "ImageTransparency"
         end
 
         if not TransKey then
@@ -1782,6 +1808,12 @@ function Library:UpdateColorsUsingRegistry()
         -- The main window plates over a background picture are owned by the
         -- UI background slider. Theme color transparency must not fade them.
         if Object.Instance:GetAttribute("LinoriaBackdrop") then
+            return
+        end
+
+        -- Popouts, the keybind list, the watermark, and tool windows keep
+        -- their own transparency. The theme pass must not rewrite it.
+        if TransProp == "BackgroundTransparency" and Library:TransparencyIsOwned(Object.Instance) then
             return
         end
 
@@ -1839,6 +1871,38 @@ function Library:UpdateColorsUsingRegistry()
             end
         end
     end
+
+    -- Theme refresh writes background transparency back to the registry value.
+    -- Put each popout's own transparency on again, including after autoload.
+    if type(Library.Popouts) == "table" then
+        for _, Popout in ipairs(Library.Popouts) do
+            if not Popout.Destroyed and type(Popout.SetTransparency) == "function" then
+                pcall(function()
+                    Popout:SetTransparency(Popout.Transparency or 0)
+                end)
+            end
+        end
+    end
+
+    if type(Library.SetKeybindTransparency) == "function" then
+        pcall(function()
+            Library:SetKeybindTransparency(Library.KeybindTransparency or 0, true)
+        end)
+    end
+
+    if type(Library.SetWatermarkTransparency) == "function" then
+        pcall(function()
+            Library:SetWatermarkTransparency(Library.WatermarkTransparency or 0, true)
+        end)
+    end
+
+    if type(Library.FavoriteRecords) == "table" then
+        for _, Rec in next, Library.FavoriteRecords do
+            if type(Rec) == "table" and type(Rec._PaintFavorite) == "function" then
+                pcall(Rec._PaintFavorite)
+            end
+        end
+    end
 end
 
 function Library:TrackBackdrop(Frame)
@@ -1874,7 +1938,7 @@ function Library:SetWindowBackgroundTransparency(Value)
     end
 
     for _, Frame in next, Frames do
-        if typeof(Frame) == "Instance" then
+        if typeof(Frame) == "Instance" and not Library:TransparencyIsOwned(Frame) then
             Frame.BackgroundTransparency = Value
         end
     end
@@ -3174,6 +3238,10 @@ do
         --local Container = self.Container;
 
         assert(Info.Default, string.format("AddColorPicker (IDX: %s): Missing default value.", tostring(Idx)))
+
+        if Info.Transparency == nil then
+            Info.Transparency = 0
+        end
 
         local ColorPicker = {
             Value = Info.Default;
@@ -4512,9 +4580,12 @@ do
             Position = UDim2.new(1, -16, 0.5, 0);
             Size = UDim2.new(0, 12, 0, 12);
             Image = CustomImageManager.GetAsset("DropdownArrow");
+            ImageColor3 = Library.IconColor;
             ZIndex = 8;
             Parent = DropdownInner;
         })
+
+        Library:AddToRegistry(DropdownArrow, { ImageColor3 = "IconColor" })
 
         local ItemList = Library:CreateLabel({
             Position = UDim2.new(0, 5, 0, 0);
@@ -4612,7 +4683,7 @@ do
 
         function Dropdown:UpdateColors()
             ItemList.TextColor3 = Dropdown.Disabled and Library.DisabledAccentColor or Color3.new(1, 1, 1)
-            DropdownArrow.ImageColor3 = Dropdown.Disabled and Library.DisabledAccentColor or Color3.new(1, 1, 1)
+            DropdownArrow.ImageColor3 = Dropdown.Disabled and Library.DisabledAccentColor or Library.IconColor
         end
 
         function Dropdown:GenerateDisplayText(SelectedValue)
@@ -6756,9 +6827,12 @@ do
             Position = UDim2.new(1, -16, 0.5, 0);
             Size = UDim2.new(0, 12, 0, 12);
             Image = CustomImageManager.GetAsset("DropdownArrow");
+            ImageColor3 = Library.IconColor;
             ZIndex = 8;
             Parent = DropdownInner;
         })
+
+        Library:AddToRegistry(DropdownArrow, { ImageColor3 = "IconColor" })
 
         local ItemList = Library:CreateLabel({
             Position = UDim2.new(0, 5, 0, 0);
@@ -6857,7 +6931,7 @@ do
             end
 
             ItemList.TextColor3 = Dropdown.Disabled and Library.DisabledAccentColor or Color3.new(1, 1, 1)
-            DropdownArrow.ImageColor3 = Dropdown.Disabled and Library.DisabledAccentColor or Color3.new(1, 1, 1)
+            DropdownArrow.ImageColor3 = Dropdown.Disabled and Library.DisabledAccentColor or Library.IconColor
         end
 
         function Dropdown:Display()
@@ -8501,16 +8575,16 @@ do
                 Image = IconData.Url;
                 ImageRectOffset = IconData.ImageRectOffset;
                 ImageRectSize = IconData.ImageRectSize;
-                ImageColor3 = Library.FontColor;
+                ImageColor3 = Library.IconColor;
                 ZIndex = BaseZ + 1;
                 Parent = Button;
             })
 
-            Library:AddToRegistry(Icon, { ImageColor3 = "FontColor" })
+            Library:AddToRegistry(Icon, { ImageColor3 = "IconColor" })
 
             Library:OnHighlight(Button, Icon,
                 { ImageColor3 = "AccentColor" },
-                { ImageColor3 = "FontColor" },
+                { ImageColor3 = "IconColor" },
                 function() return true end
             )
         else
@@ -8526,7 +8600,7 @@ do
             local Parts = {}
 
             local Circle = Library:Create("Frame", {
-                BackgroundColor3 = Library.FontColor;
+                BackgroundColor3 = Library.IconColor;
                 BorderSizePixel = 0;
                 AnchorPoint = Vector2.new(0.5, 0.5);
                 Position = UDim2.fromScale(0.5, 0.5);
@@ -8542,7 +8616,7 @@ do
                 local Angle = math.rad(i * 45)
 
                 local Tooth = Library:Create("Frame", {
-                    BackgroundColor3 = Library.FontColor;
+                    BackgroundColor3 = Library.IconColor;
                     BorderSizePixel = 0;
                     AnchorPoint = Vector2.new(0.5, 0.5);
                     Position = UDim2.new(0.5, math.cos(Angle) * 5.5, 0.5, math.sin(Angle) * 5.5);
@@ -8565,9 +8639,10 @@ do
             })
 
             for _, Part in next, Parts do
+                Library:AddToRegistry(Part, { BackgroundColor3 = "IconColor" })
                 Library:OnHighlight(Button, Part,
                     { BackgroundColor3 = "AccentColor" },
-                    { BackgroundColor3 = "FontColor" },
+                    { BackgroundColor3 = "IconColor" },
                     function() return true end
                 )
             end
@@ -8634,7 +8709,8 @@ do
             ShowWhenTab = typeof(Info.ShowWhenTab) == "string" and Info.ShowWhenTab or nil;
             Resizable = if typeof(Info.Resizable) == "boolean" then Info.Resizable else true;
             Locked = false;
-            Transparency = 0;
+            Transparency = tonumber(Library.PopoutTransparency) or 0;
+            TransparencyCustom = false;
             Destroyed = false;
             Keybind = typeof(Info.Keybind) == "string" and Info.Keybind or nil;
         }
@@ -8792,12 +8868,12 @@ do
                     Image = ButtonIcon.Url;
                     ImageRectOffset = ButtonIcon.ImageRectOffset;
                     ImageRectSize = ButtonIcon.ImageRectSize;
-                    ImageColor3 = Library.FontColor;
+                    ImageColor3 = Library.IconColor;
                     ZIndex = 206;
                     Parent = Button;
                 })
 
-                Library:AddToRegistry(Icon, { ImageColor3 = "FontColor" })
+                Library:AddToRegistry(Icon, { ImageColor3 = "IconColor" })
             end
 
             Library:OnHighlight(Button, Button,
@@ -9156,6 +9232,7 @@ do
             local function ApplyFromMouse()
                 local Width = math.max(Track.AbsoluteSize.X, 1)
                 local Alpha = math.clamp((Mouse.X - Track.AbsolutePosition.X) / Width, 0, 1)
+                Popout.TransparencyCustom = true
                 Popout:SetTransparency(Alpha)
                 UpdateTransparencySlider()
             end
@@ -9320,6 +9397,7 @@ do
                 -- SetTransparency is defined further down. Keep the number
                 -- either way so the apply after that definition still runs.
                 Popout.Transparency = math.clamp(Saved.Transparency, 0, 1)
+                Popout.TransparencyCustom = true
 
                 if type(Popout.SetTransparency) == "function" then
                     Popout:SetTransparency(Popout.Transparency)
@@ -9667,11 +9745,14 @@ do
         --// ApplyLayout runs before SetTransparency exists, so the saved
         --// number is stored on the popout and applied here. \\--
         if Saved and typeof(Saved.Transparency) == "number" then
+            Popout.TransparencyCustom = true
             Popout:SetTransparency(Saved.Transparency)
 
             if type(Popout.SyncTransparencyRow) == "function" then
                 Popout.SyncTransparencyRow()
             end
+        else
+            Popout:SetTransparency(Popout.Transparency or 0)
         end
 
         Popout.Outer = Outer
@@ -9782,6 +9863,7 @@ do
     Library.KeybindFrame = KeybindOuter
     Library.KeybindContainer = KeybindContainer
     Library.KeybindInner = KeybindInner
+    KeybindOuter:SetAttribute("LinoriaTransparencyOwner", true)
     Library:MakeDraggable(KeybindOuter)
 
     --// Keybind filters popup (opened with the little settings wheel) \\--
@@ -10500,6 +10582,7 @@ do
     Library.Watermark = WatermarkOuter
     Library.WatermarkInner = WatermarkInner
     Library.WatermarkFill = InnerFrame
+    WatermarkOuter:SetAttribute("LinoriaTransparencyOwner", true)
     Library.WatermarkText = WatermarkLabel
     Library.WatermarkVisible = Library.WatermarkVisible == true
     Library.WatermarkFormat = type(Library.WatermarkFormat) == "string" and Library.WatermarkFormat or ""
@@ -10826,7 +10909,7 @@ do
                     Position = if Side == "left" then UDim2.new(0, 6, 0.5, 0) else UDim2.new(0, 4, 0.5, 0),
                     Size = UDim2.fromOffset(14, 14),
                     Image = ParsedIcon.Url,
-                    ImageColor3 = Data.IconColor or Library.FontColor,
+                    ImageColor3 = Data.IconColor or Library.IconColor,
                     ImageRectOffset = ParsedIcon.ImageRectOffset,
                     ImageRectSize = ParsedIcon.ImageRectSize,
                     ZIndex = 11004,
@@ -10835,7 +10918,7 @@ do
                 
                 if not Data.IconColor then
                     Library:AddToRegistry(IconLabel, {
-                        ImageColor3 = "FontColor";
+                        ImageColor3 = "IconColor";
                     }, true)
                 end
                 
@@ -11080,6 +11163,7 @@ function Library:CreateWindow(...)
 
     local BackgroundImage = Library:Create("ImageLabel", {
         Image = "";
+        ImageColor3 = Color3.new(1, 1, 1);
         Position = UDim2.new(0, 1, 0, 1);
         Size = UDim2.new(1, -2, 1, -2);
         ScaleType = Enum.ScaleType.Crop;
@@ -11143,7 +11227,7 @@ function Library:CreateWindow(...)
         Position = UDim2.new(1, -4, 0.5, 0);
         Size = UDim2.fromOffset(12, 12);
         Image = "";
-        ImageColor3 = Color3.fromRGB(190, 190, 190);
+        ImageColor3 = Library.IconColor;
         ZIndex = 5;
         Parent = Library.SearchBar;
     })
@@ -11156,6 +11240,8 @@ function Library:CreateWindow(...)
             SearchIcon.ImageRectSize = Icon.ImageRectSize
         end
     end
+
+    Library:AddToRegistry(SearchIcon, { ImageColor3 = "IconColor" })
 
     table.insert(Library.DragBlockers, Library.SearchBar)
 
@@ -11858,9 +11944,17 @@ function Library:CreateWindow(...)
             Min = 0; Max = 100; Rounding = 0; Suffix = "%";
         }):OnChanged(function(Value)
             Library.PopoutTransparency = Value / 100
-            pcall(function()
-                Panel:SetTransparency(Library.PopoutTransparency)
-            end)
+            if type(Library.Popouts) == "table" then
+                for _, Popout in ipairs(Library.Popouts) do
+                    if Popout.Destroyed or type(Popout.SetTransparency) ~= "function" then
+                        continue
+                    end
+
+                    if Popout == Panel or Popout.TransparencyCustom ~= true then
+                        Popout:SetTransparency(Library.PopoutTransparency)
+                    end
+                end
+            end
             if type(Library.SaveKeybindFilters) == "function" then
                 Library:SaveKeybindFilters()
             end
@@ -12290,9 +12384,28 @@ function Library:CreateWindow(...)
         Library.BackgroundImage = NewImage
 
         local Trimmed = NewImage:match("^%s*(.-)%s*$") or ""
+
+        local function paintImage()
+            local Trans = Library.BackgroundImageTransparency
+            if typeof(Trans) ~= "number" then
+                Trans = 0.75
+            end
+
+            BackgroundImage.ImageTransparency = math.clamp(Trans, 0, 1)
+            BackgroundImage.ImageColor3 = Color3.new(1, 1, 1)
+            BackgroundImage.BackgroundTransparency = 1
+        end
+
         if Trimmed == "" then
+            BackgroundImage:SetAttribute("LinoriaSource", "")
             BackgroundImage.Image = ""
             BackgroundImage.Visible = false
+            SyncWallpaper()
+            return
+        end
+
+        if Trimmed == (BackgroundImage:GetAttribute("LinoriaSource") or "") and BackgroundImage.Visible and BackgroundImage.Image ~= "" then
+            paintImage()
             SyncWallpaper()
             return
         end
@@ -12314,21 +12427,22 @@ function Library:CreateWindow(...)
 
         local Icon = Library:GetCustomIcon(Resolved)
         if not Icon or typeof(Icon.Url) ~= "string" or Icon.Url == "" then
+            if BackgroundImage.Visible and BackgroundImage.Image ~= "" then
+                paintImage()
+                SyncWallpaper()
+                return
+            end
+
             BackgroundImage.Visible = false
             SyncWallpaper()
             return
         end
 
+        BackgroundImage:SetAttribute("LinoriaSource", Trimmed)
         BackgroundImage.Image = Icon.Url
         BackgroundImage.ImageRectOffset = Icon.ImageRectOffset or Vector2.zero
         BackgroundImage.ImageRectSize = Icon.ImageRectSize or Vector2.zero
-
-        local Trans = Library.BackgroundImageTransparency
-        if typeof(Trans) ~= "number" then
-            Trans = 0.75
-        end
-
-        BackgroundImage.ImageTransparency = math.clamp(Trans, 0, 1)
+        paintImage()
         BackgroundImage.Visible = true
         SyncWallpaper()
     end
@@ -13756,7 +13870,7 @@ end
                 TransparencyCache[Desc] = Cache
             end
 
-            local KeepClear = Desc:GetAttribute("LinoriaBackdrop") == true
+            local KeepClear = Desc:GetAttribute("LinoriaBackdrop") == true and not Library:TransparencyIsOwned(Desc)
 
             for _, Prop in next, Properties do
                 -- Snapshot the open look when closing. Sampling on the way
@@ -14200,7 +14314,7 @@ do
                 Image = Asset.Url;
                 ImageRectOffset = Asset.ImageRectOffset;
                 ImageRectSize = Asset.ImageRectSize;
-                ImageColor3 = Library.FontColor;
+                ImageColor3 = Library.IconColor;
                 ZIndex = Star.ZIndex + 1;
                 Parent = Star;
             })
@@ -14208,7 +14322,7 @@ do
             Star.Font = Enum.Font.GothamBold
             Star.TextSize = 13
             Star.Text = "★"
-            Star.TextColor3 = Library.FontColor
+            Star.TextColor3 = Library.IconColor
         end
 
         if Row:FindFirstChildOfClass("UIListLayout") then
@@ -14226,7 +14340,7 @@ do
 
         local function Paint()
             local On = Rec._Favorited == true
-            local Color = On and Library.AccentColor or Library.FontColor
+            local Color = On and Library.AccentColor or Library.IconColor
             if Icon then
                 Icon.ImageColor3 = Color
                 Icon.ImageTransparency = On and 0 or 0.55
