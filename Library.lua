@@ -230,7 +230,7 @@ local Library = {
     --// Scripts/users can check getgenv().LinoriaLib.Version (or the executor
     --// console) to verify they actually loaded this build, since some
     --// executors cache game:HttpGet results for a whole session. \\--
-    Version = "omgayy-2026-11-29a";
+    Version = "omgayy-2026-11-29b";
     Registry = {};
     RegistryMap = {};
     HudRegistry = {};
@@ -1602,10 +1602,41 @@ function Library:MouseIsOverOpenedFrame(Input)
         return true
     end
 
-    -- Inside opened frames
+    local function hits(Frame, point)
+        if typeof(Frame) ~= "Instance" or not Frame.Parent or Frame.Visible == false or typeof(point) ~= "Vector2" then
+            return false
+        end
+        local screen = Frame:FindFirstAncestorOfClass("ScreenGui")
+        if not screen then
+            return false
+        end
+        local ok, list = pcall(function()
+            return screen:GetGuiObjectsAtPosition(point.X, point.Y)
+        end)
+        if not ok or type(list) ~= "table" then
+            return false
+        end
+        for _, obj in ipairs(list) do
+            if obj == Frame or obj:IsDescendantOf(Frame) then
+                return true
+            end
+        end
+        return false
+    end
+
+    local points = {
+        InputService:GetMouseLocation(),
+        Vector2.new(Mouse.X, Mouse.Y),
+    }
+
     for Frame, _ in next, Library.OpenedFrames do
         if Library:MouseIsOverFrame(Frame, Input) then
             return true
+        end
+        for _, point in ipairs(points) do
+            if hits(Frame, point) then
+                return true
+            end
         end
     end
 
@@ -2548,7 +2579,7 @@ do
             local ModeButton = {}
 
             local Label = Library:CreateLabel({
-                Active = false;
+                Active = true;
                 Size = UDim2.new(1, 0, 0, 15);
                 TextSize = 13;
                 Text = Mode;
@@ -2569,6 +2600,7 @@ do
                 Library.RegistryMap[Label].Properties.TextColor3 = "AccentColor"
 
                 ModeSelectOuter.Visible = false
+                Library.OpenedFrames[ModeSelectOuter] = nil
 
                 -- Update is assigned further down. Right-click picks happen
                 -- after that, so Always turns the toggle on as soon as you choose it.
@@ -2600,6 +2632,7 @@ do
         -- Create Unbind button --
         do
             local UnbindInner = Library:Create("Frame", {
+                Active = true;
                 BackgroundColor3 = Library.BackgroundColor;
                 BorderColor3 = Library.OutlineColor;
                 BorderMode = Enum.BorderMode.Inset;
@@ -2617,7 +2650,7 @@ do
             })
 
             local UnbindLabel = Library:CreateLabel({
-                Active = false;
+                Active = true;
                 Size = UDim2.new(1, 0, 0, 15);
                 TextSize = 13;
                 Text = "Unbind Key";
@@ -2629,6 +2662,7 @@ do
             function UnbindButton:UnbindKey()
                 KeyPicker:SetValue({ nil, KeyPicker.Mode, {} })
                 ModeSelectOuter.Visible = false
+                Library.OpenedFrames[ModeSelectOuter] = nil
             end
 
             UnbindLabel.InputBegan:Connect(function(Input)
@@ -3044,8 +3078,13 @@ do
 
         function KeyPicker:SetModePickerVisibility(bool)
             ModeSelectOuter.Visible = bool
-            if bool and type(Library.BringToFront) == "function" then
-                pcall(function() Library:BringToFront(ModeSelectOuter, 1000) end)
+            if bool then
+                Library.OpenedFrames[ModeSelectOuter] = true
+                if type(Library.BringToFront) == "function" then
+                    pcall(function() Library:BringToFront(ModeSelectOuter, 1000) end)
+                end
+            else
+                Library.OpenedFrames[ModeSelectOuter] = nil
             end
         end
 
@@ -4737,6 +4776,7 @@ do
         DropdownOuter:GetPropertyChangedSignal("AbsoluteSize"):Connect(RecalculateListSize)
 
         local ListInner = Library:Create("Frame", {
+            Active = true;
             BackgroundColor3 = Library.MainColor;
             BorderColor3 = Library.OutlineColor;
             BorderMode = Enum.BorderMode.Inset;
@@ -4869,7 +4909,7 @@ do
                 })
 
                 local ButtonLabel = Library:CreateLabel({
-                    Active = false;
+                    Active = true;
                     Size = UDim2.new(1, -6, 1, 0);
                     Position = UDim2.new(0, 6, 0, 0);
                     TextSize = 14;
@@ -4905,7 +4945,13 @@ do
                 end
 
                 if not IsDisabled then
-                    Button.MouseButton1Click:Connect(function(Input)
+                    local lastPick = 0
+                    local function Pick()
+                        local now = os.clock()
+                        if now - lastPick < 0.05 then
+                            return
+                        end
+                        lastPick = now
                         local Try = not Selected
 
                         if Dropdown:GetActiveValues() == 1 and (not Try) and (not Info.AllowNull) then
@@ -4941,6 +4987,12 @@ do
                             Library:SafeCallback(Dropdown.Changed, Dropdown.Value)
 
                             Library:AttemptSave()
+                        end
+                    end
+                    Button.MouseButton1Click:Connect(Pick)
+                    ButtonLabel.InputBegan:Connect(function(Input)
+                        if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+                            Pick()
                         end
                     end)
                 end
@@ -7276,6 +7328,7 @@ do
         DropdownOuter:GetPropertyChangedSignal("AbsolutePosition"):Connect(RecalculateListPosition)
 
         local ListInner = Library:Create("Frame", {
+            Active = true;
             BackgroundColor3 = Library.MainColor;
             BorderColor3 = Library.OutlineColor;
             BorderMode = Enum.BorderMode.Inset;
@@ -7402,7 +7455,7 @@ do
                 })
 
                 local ButtonLabel = Library:CreateLabel({
-                    Active = false;
+                    Active = true;
                     Size = UDim2.new(1, -6, 1, 0);
                     Position = UDim2.new(0, 6, 0, 0);
                     TextSize = 14;
@@ -7438,7 +7491,13 @@ do
                 end
 
                 if not IsDisabled then
-                    Button.MouseButton1Click:Connect(function(Input)
+                    local lastPick = 0
+                    local function Pick()
+                        local now = os.clock()
+                        if now - lastPick < 0.05 then
+                            return
+                        end
+                        lastPick = now
                         local Try = not Selected
 
                         if Dropdown:GetActiveValues() == 1 and (not Try) and (not Info.AllowNull) then
@@ -7474,6 +7533,12 @@ do
                             Library:SafeCallback(Dropdown.Changed, Dropdown.Value)
 
                             Library:AttemptSave()
+                        end
+                    end
+                    Button.MouseButton1Click:Connect(Pick)
+                    ButtonLabel.InputBegan:Connect(function(Input)
+                        if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+                            Pick()
                         end
                     end)
                 end
