@@ -4383,10 +4383,33 @@ do
         end
 
         local function clickInsidePickerBounds(Input)
-            local pos = typeof(Input) == "Instance" and Input.Position and Vector2.new(Input.Position.X, Input.Position.Y) or Mouse
-            local AbsPos, AbsSize = PickerFrameOuter.AbsolutePosition, PickerFrameOuter.AbsoluteSize
-            return pos.X >= AbsPos.X and pos.X <= AbsPos.X + AbsSize.X
-                and pos.Y >= (AbsPos.Y - 20 - 1) and pos.Y <= AbsPos.Y + AbsSize.Y
+            -- Input.Position / Mouse.X/Y omit the topbar, so the transparency
+            -- row at the bottom of a picker that hangs past the window read as outside.
+            if Library:MouseIsOverFrame(PickerFrameOuter, Input) then
+                return true
+            end
+            if TransparencyBoxOuter and Library:MouseIsOverFrame(TransparencyBoxOuter, Input) then
+                return true
+            end
+            if TransparencyBoxInner and Library:MouseIsOverFrame(TransparencyBoxInner, Input) then
+                return true
+            end
+            local screen = PickerFrameOuter:FindFirstAncestorOfClass("ScreenGui")
+            if not screen then
+                return false
+            end
+            local pos = InputService:GetMouseLocation()
+            local ok, list = pcall(function()
+                return screen:GetGuiObjectsAtPosition(pos.X, pos.Y)
+            end)
+            if ok and type(list) == "table" then
+                for _, obj in ipairs(list) do
+                    if obj == PickerFrameOuter or obj:IsDescendantOf(PickerFrameOuter) then
+                        return true
+                    end
+                end
+            end
+            return false
         end
 
         function ColorPicker:Hide()
