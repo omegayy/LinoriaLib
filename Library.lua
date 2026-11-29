@@ -230,7 +230,7 @@ local Library = {
     --// Scripts/users can check getgenv().LinoriaLib.Version (or the executor
     --// console) to verify they actually loaded this build, since some
     --// executors cache game:HttpGet results for a whole session. \\--
-    Version = "omgayy-2026-11-29b";
+    Version = "omgayy-2026-11-29d";
     Registry = {};
     RegistryMap = {};
     HudRegistry = {};
@@ -3756,10 +3756,11 @@ do
         })
         RgbBox:SetAttribute("LinoriaColorPickerField", true)
 
-        local TransparencyBoxOuter, TransparencyBoxInner, TransparencyCursor
+        local TransparencyBoxOuter, TransparencyBoxInner, TransparencyCursor, TransparencyChecker
         
         if Info.Transparency ~= nil then 
             TransparencyBoxOuter = Library:Create("Frame", {
+                Active = true;
                 BackgroundColor3 = Library.BackgroundColor;
                 BorderColor3 = Color3.new(0, 0, 0);
                 Position = UDim2.fromOffset(4, 269);
@@ -3769,6 +3770,7 @@ do
             })
 
             TransparencyBoxInner = Library:Create("Frame", {
+                Active = true;
                 BackgroundColor3 = ColorPicker.Value;
                 BorderColor3 = Library.OutlineColor;
                 BorderMode = Enum.BorderMode.Inset;
@@ -3779,7 +3781,8 @@ do
 
             Library:AddToRegistry(TransparencyBoxInner, { BorderColor3 = "OutlineColor" })
 
-            Library:Create("ImageLabel", {
+            TransparencyChecker = Library:Create("ImageLabel", {
+                Active = true;
                 BackgroundTransparency = 1;
                 Size = UDim2.new(1, 0, 1, 0);
                 Image = CustomImageManager.GetAsset("CheckerLong");
@@ -3787,7 +3790,8 @@ do
                 Parent = TransparencyBoxInner;
             })
 
-            TransparencyCursor = Library:Create("Frame", { 
+            TransparencyCursor = Library:Create("Frame", {
+                Active = true;
                 BackgroundColor3 = Color3.new(1, 1, 1);
                 AnchorPoint = Vector2.new(0.5, 0);
                 BorderColor3 = Color3.new(0, 0, 0);
@@ -4535,25 +4539,47 @@ do
             end
         end)
 
-        if TransparencyBoxInner then
-            TransparencyBoxInner.InputBegan:Connect(function(Input)
-                if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
-                    while InputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1 or Enum.UserInputType.Touch) do
-                        local MinX = TransparencyBoxInner.AbsolutePosition.X
-                        local MaxX = MinX + TransparencyBoxInner.AbsoluteSize.X
-                        local MouseX = math.clamp(Mouse.X, MinX, MaxX)
-
-                        ColorPicker.Transparency = 1 - ((MouseX - MinX) / (MaxX - MinX))
-                        ColorPicker:Display()
-
-                        RunCallback()
-
-                        RunService.RenderStepped:Wait()
+        local holdingTransparency = false
+        local function dragTransparency(Input)
+            if Input.UserInputType ~= Enum.UserInputType.MouseButton1 and Input.UserInputType ~= Enum.UserInputType.Touch then
+                return
+            end
+            holdingTransparency = true
+            while InputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1 or Enum.UserInputType.Touch) do
+                local MinX = TransparencyBoxInner.AbsolutePosition.X
+                local MaxX = MinX + TransparencyBoxInner.AbsoluteSize.X
+                local inset = game:GetService("GuiService"):GetGuiInset().X
+                local locX = InputService:GetMouseLocation().X
+                local MouseX = Mouse.X
+                if locX < MinX or locX > MaxX then
+                    if MouseX >= MinX and MouseX <= MaxX then
+                        locX = MouseX
+                    else
+                        locX = locX - inset
                     end
-
-                    Library:AttemptSave()
                 end
-            end)
+                MouseX = math.clamp(locX, MinX, MaxX)
+
+                ColorPicker.Transparency = 1 - ((MouseX - MinX) / (MaxX - MinX))
+                ColorPicker:Display()
+
+                RunCallback()
+
+                RunService.RenderStepped:Wait()
+            end
+            holdingTransparency = false
+            Library:AttemptSave()
+        end
+
+        if TransparencyBoxInner then
+            TransparencyBoxOuter.InputBegan:Connect(dragTransparency)
+            TransparencyBoxInner.InputBegan:Connect(dragTransparency)
+            if TransparencyChecker then
+                TransparencyChecker.InputBegan:Connect(dragTransparency)
+            end
+            if TransparencyCursor then
+                TransparencyCursor.InputBegan:Connect(dragTransparency)
+            end
         end
 
         Library:GiveSignal(InputService.InputBegan:Connect(function(Input)
@@ -4569,17 +4595,20 @@ do
                     return
                 end
 
-                if Library._SuppressPickerOutsideCloseUntil and tick() < Library._SuppressPickerOutsideCloseUntil then
-                    return
-                end
-
-                if colorPickerFieldFocused() or clickOnPickerValueField(Input) then
-                    return
-                end
-
-                if not clickInsidePickerBounds() then
-                    ColorPicker:Hide()
-                end
+                task.defer(function()
+                    if holdingTransparency or not PickerFrameOuter.Visible then
+                        return
+                    end
+                    if Library._SuppressPickerOutsideCloseUntil and tick() < Library._SuppressPickerOutsideCloseUntil then
+                        return
+                    end
+                    if colorPickerFieldFocused() or clickOnPickerValueField(Input) then
+                        return
+                    end
+                    if not clickInsidePickerBounds() then
+                        ColorPicker:Hide()
+                    end
+                end)
 
                 if not Library:MouseIsOverFrame(ContextMenu.Container, Input) then
                     ContextMenu:Hide()
