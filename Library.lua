@@ -4382,30 +4382,41 @@ do
                 or Library:MouseIsOverFrame(RgbBoxBase, Input)
         end
 
-        local function clickInsidePickerBounds(Input)
-            -- Input.Position / Mouse.X/Y omit the topbar, so the transparency
-            -- row at the bottom of a picker that hangs past the window read as outside.
-            if Library:MouseIsOverFrame(PickerFrameOuter, Input) then
-                return true
+        local function clickInsidePickerBounds()
+            local inset = game:GetService("GuiService"):GetGuiInset()
+            local loc = InputService:GetMouseLocation()
+            local spots = {
+                loc,
+                Vector2.new(loc.X - inset.X, loc.Y - inset.Y),
+                Vector2.new(Mouse.X, Mouse.Y),
+                Vector2.new(Mouse.X + inset.X, Mouse.Y + inset.Y),
+            }
+            local function over(gui, pos)
+                if typeof(gui) ~= "Instance" or not gui.Parent or gui.Visible == false then
+                    return false
+                end
+                local p, s = gui.AbsolutePosition, gui.AbsoluteSize
+                return pos.X >= p.X and pos.X <= p.X + s.X
+                    and pos.Y >= p.Y and pos.Y <= p.Y + s.Y + inset.Y
             end
-            if TransparencyBoxOuter and Library:MouseIsOverFrame(TransparencyBoxOuter, Input) then
-                return true
-            end
-            if TransparencyBoxInner and Library:MouseIsOverFrame(TransparencyBoxInner, Input) then
-                return true
-            end
+            local widgets = { PickerFrameOuter, TransparencyBoxOuter, TransparencyBoxInner }
             local screen = PickerFrameOuter:FindFirstAncestorOfClass("ScreenGui")
-            if not screen then
-                return false
-            end
-            local pos = InputService:GetMouseLocation()
-            local ok, list = pcall(function()
-                return screen:GetGuiObjectsAtPosition(pos.X, pos.Y)
-            end)
-            if ok and type(list) == "table" then
-                for _, obj in ipairs(list) do
-                    if obj == PickerFrameOuter or obj:IsDescendantOf(PickerFrameOuter) then
+            for _, pos in ipairs(spots) do
+                for _, gui in ipairs(widgets) do
+                    if over(gui, pos) then
                         return true
+                    end
+                end
+                if screen then
+                    local ok, list = pcall(function()
+                        return screen:GetGuiObjectsAtPosition(pos.X, pos.Y)
+                    end)
+                    if ok and type(list) == "table" then
+                        for _, obj in ipairs(list) do
+                            if obj == PickerFrameOuter or obj:IsDescendantOf(PickerFrameOuter) then
+                                return true
+                            end
+                        end
                     end
                 end
             end
@@ -4566,7 +4577,7 @@ do
                     return
                 end
 
-                if not clickInsidePickerBounds(Input) then
+                if not clickInsidePickerBounds() then
                     ColorPicker:Hide()
                 end
 
