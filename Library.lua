@@ -230,7 +230,7 @@ local Library = {
     --// Scripts/users can check getgenv().LinoriaLib.Version (or the executor
     --// console) to verify they actually loaded this build, since some
     --// executors cache game:HttpGet results for a whole session. \\--
-    Version = "omgayy-2026-11-29b";
+    Version = "omgayy-2026-11-29c";
     Registry = {};
     RegistryMap = {};
     HudRegistry = {};
