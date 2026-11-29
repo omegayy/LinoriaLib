@@ -230,7 +230,7 @@ local Library = {
     --// Scripts/users can check getgenv().LinoriaLib.Version (or the executor
     --// console) to verify they actually loaded this build, since some
     --// executors cache game:HttpGet results for a whole session. \\--
-    Version = "omgayy-2026-11-29d";
+    Version = "omgayy-2026-11-29e";
     Registry = {};
     RegistryMap = {};
     HudRegistry = {};
@@ -3566,6 +3566,7 @@ do
         end
 
         local DisplayFrame = Library:Create("Frame", {
+            Active = true;
             BackgroundColor3 = ColorPicker.Value;
             BorderColor3 = Library:GetDarkerColor(ColorPicker.Value);
             BorderMode = Enum.BorderMode.Inset;
@@ -4521,7 +4522,38 @@ do
             end
         end)
 
+        local contextOpenClick = nil
+
+        local function pointerOver(gui)
+            if typeof(gui) ~= "Instance" or not gui.Parent or gui.Visible == false then
+                return false
+            end
+            local inset = game:GetService("GuiService"):GetGuiInset()
+            local loc = InputService:GetMouseLocation()
+            local spots = {
+                loc,
+                Vector2.new(loc.X - inset.X, loc.Y - inset.Y),
+                Vector2.new(Mouse.X, Mouse.Y),
+                Vector2.new(Mouse.X + inset.X, Mouse.Y + inset.Y),
+            }
+            local absPos, absSize = gui.AbsolutePosition, gui.AbsoluteSize
+            for _, pos in ipairs(spots) do
+                if pos.X >= absPos.X and pos.X <= absPos.X + absSize.X
+                    and pos.Y >= absPos.Y and pos.Y <= absPos.Y + absSize.Y then
+                    return true
+                end
+            end
+            return false
+        end
+
         DisplayFrame.InputBegan:Connect(function(Input)
+            if Input.UserInputType == Enum.UserInputType.MouseButton2 then
+                contextOpenClick = Input
+                ContextMenu:Show()
+                ColorPicker:Hide()
+                return
+            end
+
             if Library:MouseIsOverOpenedFrame(Input) then
                 return
             end
@@ -4533,9 +4565,6 @@ do
                     ContextMenu:Hide()
                     ColorPicker:Show()
                 end
-            elseif Input.UserInputType == Enum.UserInputType.MouseButton2 then
-                ContextMenu:Show()
-                ColorPicker:Hide()
             end
         end)
 
@@ -4589,7 +4618,7 @@ do
 
             if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
                 if not PickerFrameOuter.Visible then
-                    if not Library:MouseIsOverFrame(ContextMenu.Container, Input) then
+                    if not pointerOver(ContextMenu.Container) then
                         ContextMenu:Hide()
                     end
                     return
@@ -4610,13 +4639,16 @@ do
                     end
                 end)
 
-                if not Library:MouseIsOverFrame(ContextMenu.Container, Input) then
+                if not pointerOver(ContextMenu.Container) then
                     ContextMenu:Hide()
                 end
             end
 
             if Input.UserInputType == Enum.UserInputType.MouseButton2 and ContextMenu.Container.Visible then
-                if not Library:MouseIsOverFrame(ContextMenu.Container, Input) and not Library:MouseIsOverFrame(DisplayFrame, Input) then
+                if Input == contextOpenClick then
+                    return
+                end
+                if not pointerOver(ContextMenu.Container) and not pointerOver(DisplayFrame) then
                     ContextMenu:Hide()
                 end
             end
@@ -8759,7 +8791,7 @@ do
 
     BaseGroupbox.__index = BaseGroupboxFuncs
     BaseGroupbox.__namecall = function(Table, Key, ...)
-        return BaseGroupboxFuncs[Key](...)
+        return BaseGroupboxFuncs[Key](Table, ...)
     end
 end
 
@@ -13875,15 +13907,23 @@ end
             })
 
             function Groupbox:Resize()
+                local Container = Groupbox.Container
+                if typeof(Container) ~= "Instance" then
+                    return
+                end
                 local Size = 0
 
-                for _, Element in next, Groupbox.Container:GetChildren() do
+                for _, Element in next, Container:GetChildren() do
                     if (not Element:IsA("UIListLayout")) and Element.Visible then
-                        Size = Size + Element.Size.Y.Offset
+                        local yOff = Element.Size and Element.Size.Y and Element.Size.Y.Offset
+                        if type(yOff) == "number" then
+                            Size = Size + yOff
+                        end
                     end
                 end
 
-                BoxOuter.Size = UDim2.new(1, 0, 0, (20 * DPIScale + Size) + 2 + 2)
+                local dpi = DPIScale or 1
+                BoxOuter.Size = UDim2.new(1, 0, 0, (20 * dpi + Size) + 2 + 2)
             end
 
             Groupbox.Container = Container
